@@ -4,7 +4,7 @@ import json
 import os
 
 CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
-ARMS = ("L", "R", "F", "B")
+ARMS = ("U", "D", "L", "R")
 
 
 def _arm(slide_ch, turn_ch):
@@ -20,7 +20,8 @@ def _arm(slide_ch, turn_ch):
 DEFAULT = {
     "calibrated": False,
     "serial_port": "/dev/ttyACM0",
-    "arms": {"L": _arm(0, 1), "R": _arm(2, 3), "F": _arm(4, 5), "B": _arm(6, 7)},
+    # Arms grip top (U), bottom (D), left (L) and right (R).
+    "arms": {"U": _arm(0, 1), "D": _arm(2, 3), "L": _arm(4, 5), "R": _arm(6, 7)},
     # Maestro speed units: 0.25 us per 10 ms (0 = no limit). Accel 0 = no limit.
     "speed": {"slide": 40, "turn": 50},
     "accel": {"slide": 0, "turn": 0},
@@ -36,6 +37,9 @@ DEFAULT = {
         "mirror": False,
         "grid": {"cx": 320, "cy": 240, "spacing": 90, "sample": 14},
         "warmup_frames": 5,
+        # Camera is behind the cube, facing the back face. List arms here
+        # (e.g. ["U"]) if a gripper blocks the view and must pull back for photos.
+        "retract_arms": [],
     },
 }
 

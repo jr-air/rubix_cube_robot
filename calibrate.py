@@ -4,7 +4,7 @@
   python3 calibrate.py servos                  # set every servo position by keyboard
   python3 calibrate.py camera                  # line up the sticker grid (needs a desktop/VNC)
   python3 calibrate.py camera --snapshot       # over SSH: save calib_snapshot.jpg instead
-  python3 calibrate.py camera --hold-cube      # robot grips the cube and opens the front arm first
+  python3 calibrate.py camera --hold-cube      # robot grips the cube first
 """
 import argparse
 import curses
@@ -103,7 +103,8 @@ def camera_ui(cfg, snapshot, hold_cube):
         robot = Robot(cfg, Maestro(cfg["serial_port"]))
         robot.setup()
         robot.load_cube()
-        robot.retract("F")
+        if cfg["camera"]["retract_arms"]:
+            robot.retract(*cfg["camera"]["retract_arms"])
 
     cam = Camera(cfg["camera"])
     g = cfg["camera"]["grid"]

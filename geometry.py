@@ -1,8 +1,8 @@
 """Cube geometry: facelet layout, whole-cube orientation tracking, scan planning.
 
-Coordinates: x = robot's right, y = up, z = toward the camera (robot front).
-Robot positions are named like faces: L, R, F, B have arms, U and D do not,
-and the camera looks at position F.
+Coordinates: x = robot's right, y = up, z = robot front.
+Robot positions are named like faces. Which positions have arms and where the
+camera sits is set in robot.py (arms on U, D, L, R; camera behind, at B).
 
 The cube's own faces ("body" faces) are named by where they were when the cube
 was loaded. Orientation.M maps body coordinates to robot coordinates.
@@ -26,9 +26,11 @@ FACE_AXES = {
 }
 NORMAL = {f: np.array(a[0]) for f, a in FACE_AXES.items()}
 
-# Whole-cube rolls the robot can do: (arm position, quarter turns clockwise
-# as seen from that arm). "R" rolls with the L+R arms, "F" with the F+B arms.
-ROLLS = [("R", 1), ("R", -1), ("R", 2), ("F", 1), ("F", -1), ("F", 2)]
+
+def roll_options(arm_axes, quarters=(1, -1, 2)):
+    """Whole-cube rolls the robot can do: (arm position, quarter turns clockwise
+    as seen from that arm). One arm per gripping pair, e.g. ("R", "U")."""
+    return [(pos, q) for pos in arm_axes for q in quarters]
 
 
 def rot(axis, quarter_turns):
@@ -94,7 +96,7 @@ class Orientation:
         """Body face currently at a robot position."""
         return _normal_to_face(self.M.T @ NORMAL[pos])
 
-    def view(self, pos="F"):
+    def view(self, pos):
         """3x3 grid of facelet indices seen when looking at robot position pos
         (row 0 = top of image, col 0 = left)."""
         n, right, up = (np.array(v) for v in FACE_AXES[pos])
@@ -103,7 +105,7 @@ class Orientation:
                  for c in range(3)] for r in range(3)]
 
 
-def scan_plan(start, camera_pos="F"):
+def scan_plan(start, camera_pos, rolls):
     """Shortest list of rolls so every face passes in front of the camera."""
     s0 = frozenset([start.face_at(camera_pos)])
     queue = deque([(start.copy(), s0, [])])
@@ -112,7 +114,7 @@ def scan_plan(start, camera_pos="F"):
         o, s, path = queue.popleft()
         if len(s) == 6:
             return path
-        for pos, q in ROLLS:
+        for pos, q in rolls:
             o2 = o.copy()
             o2.roll(pos, q)
             s2 = s | {o2.face_at(camera_pos)}

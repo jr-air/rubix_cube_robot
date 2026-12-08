@@ -12,19 +12,19 @@ import sys
 import time
 
 import config
-from geometry import SOLVED, net, scan_plan
+from geometry import SOLVED, net
 from maestro import FakeMaestro, Maestro
-from robot import Robot
+from robot import CAMERA_POS, Robot
 
 
 def scan(robot, grab):
     samples = [None] * 54
-    plan = scan_plan(robot.orient)
+    plan = robot.scan_plan()
     print(f"Scanning: 6 photos, {len(plan)} rolls")
 
     def capture():
         grid = robot.capture(grab)
-        idx = robot.orient.view("F")
+        idx = robot.orient.view(CAMERA_POS)
         for r in range(3):
             for c in range(3):
                 samples[idx[r][c]] = grid[r][c]
@@ -71,7 +71,7 @@ def main():
             facelets = args.state.strip().upper()
         else:
             if sim:
-                grab = lambda: sim.view(robot.orient)
+                grab = lambda: sim.view(robot.orient, CAMERA_POS)
                 cam = None
             else:
                 import cv2

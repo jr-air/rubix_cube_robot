@@ -33,7 +33,7 @@ class CubeSim:
     def is_solved(self):
         return all(len(set(self.stickers[i * 9:(i + 1) * 9])) == 1 for i in range(6))
 
-    def view(self, orient):
-        idx = orient.view("F")
+    def view(self, orient, camera_pos="B"):
+        idx = orient.view(camera_pos)
         return [[np.array(FAKE_BGR[self.stickers[i]]) + np.array([self.rng.uniform(-15, 15) for _ in range(3)])
                  for i in row] for row in idx]

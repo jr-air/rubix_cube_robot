@@ -1,17 +1,21 @@
 """Turns cube moves into servo actions for the 4-arm robot.
 
-Each arm (L, R, F, B) has a slide servo (extend = gripping, retract = clear)
-and a turn servo (ccw / mid / cw). "cw" means the face that arm holds turns
-clockwise as seen from that arm's side. Resting state: all arms extended,
-all grippers at mid.
+Arms grip the cube on top (U), bottom (D), left (L) and right (R). Each arm
+has a slide servo (extend = gripping, retract = clear) and a turn servo
+(ccw / mid / cw). "cw" means the face that arm holds turns clockwise as seen
+from that arm's side. Resting state: all arms extended, grippers at mid.
+The camera sits behind the cube and photographs the back (B) face.
+Front (F) and back (B) faces have no arm, so the cube is rolled to reach them.
 """
 import time
 
-from geometry import FACES, OPPOSITE, Orientation, parse_move
+from geometry import OPPOSITE, Orientation, parse_move, roll_options, scan_plan
 
-ARMS = ("L", "R", "F", "B")
-PERP = {"L": ("F", "B"), "R": ("F", "B"), "F": ("L", "R"), "B": ("L", "R")}
-CAMERA_POS = "F"
+ARMS = ("U", "D", "L", "R")
+PERP = {"U": ("L", "R"), "D": ("L", "R"), "L": ("U", "D"), "R": ("U", "D")}
+NO_ARM = ("F", "B")
+CAMERA_POS = "B"
+ROLLS = roll_options(("R", "U"))   # roll with the L+R pair or the U+D pair
 
 
 class Robot:
@@ -71,8 +75,9 @@ class Robot:
         self._go(*[(a, "mid") for a in ARMS])
         if prompt:
             input("Hold the cube in the centre and press Enter (keep holding until all arms close)...")
+        self.extend("D")
         self.extend("L", "R")
-        self.extend("F", "B")
+        self.extend("U")
         self.orient = Orientation()
 
     def release_cube(self):
@@ -80,7 +85,7 @@ class Robot:
 
     # ---- moves -----------------------------------------------------------
     def turn_face(self, pos, q):
-        """Turn the face at robot position pos (L/R/F/B) by q quarter turns."""
+        """Turn the face at robot position pos (U/D/L/R) by q quarter turns."""
         perp = PERP[pos] if self.cfg["retract_perpendicular_on_turn"] else ()
         if q == 2:   # pre-wind so the half turn is one ccw -> cw sweep
             self.retract(pos)
@@ -118,22 +123,29 @@ class Robot:
         self.stats["rolls"] += 1
 
     def capture(self, grab):
-        """Pull the camera-side arm clear, take a picture, close it again."""
-        self.retract(CAMERA_POS)
+        """Take a picture of the back face. Any arms listed in
+        camera.retract_arms are pulled clear first (if they block the view)."""
+        arms = tuple(self.cfg["camera"].get("retract_arms", ()))
+        if arms:
+            self.retract(*arms)
         try:
             return grab()
         finally:
-            self.extend(CAMERA_POS)
+            if arms:
+                self.extend(*arms)
+
+    def scan_plan(self):
+        return scan_plan(self.orient, CAMERA_POS, ROLLS)
 
     def _bring_to_side(self, face, upcoming):
         """Roll so `face` reaches an arm, preferring rolls that also suit the next moves."""
         best = None
-        for pos, q in (("R", 1), ("R", -1), ("F", 1), ("F", -1)):
+        for pos, q in roll_options(("R", "U"), (1, -1)):
             o = self.orient.copy()
             o.roll(pos, q)
             score = 0
             for f in upcoming:
-                if o.position_of(f) in "UD":
+                if o.position_of(f) in NO_ARM:
                     break
                 score += 1
             if best is None or score > best[0]:
@@ -143,7 +155,7 @@ class Robot:
     def run(self, tokens):
         moves = [parse_move(t) for t in tokens]
         for i, (face, q) in enumerate(moves):
-            if self.orient.position_of(face) in ("U", "D"):
+            if self.orient.position_of(face) in NO_ARM:
                 self._bring_to_side(face, [f for f, _ in moves[i + 1:i + 4]])
             pos = self.orient.position_of(face)
             suffix = {1: "", -1: "'", 2: "2"}[q]
