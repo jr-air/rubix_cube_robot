@@ -1,16 +1,33 @@
 """Turns cube moves into servo actions for the 4-arm robot.
 
 Arms grip the cube on top (U), bottom (D), left (L) and right (R). Each arm
-has a slide servo (extend = gripping, retract = clear) and a turn servo
-(ccw / mid / cw). "cw" means the face that arm holds turns clockwise as seen
-from that arm's side. Each gripper covers the centre square of its face.
-Resting state: all arms extended, grippers at mid.
+has a slide servo (extend = gripping, retract = clear) and a turn servo with
+three angles: ccw / mid / cw. "cw" means the face that arm holds turns
+clockwise as seen from that arm's side.
+
+Gripper angles and collisions
+-----------------------------
+At "mid" a gripper's jaws run front-to-back. This is the SAFE angle: all four
+arms can grip at once when every gripper is at mid (the safe position).
+At ccw/cw the jaws run top-bottom (on L/R) or left-right (on U/D) and reach the
+edges shared with the neighbouring arms. Two ADJACENT arms (one of U/D and one
+of L/R) must never both be gripping while both are off mid, and a gripping arm
+may only turn while its gripping neighbours are at mid.
+
+So a face turn happens with the other three arms gripping. Afterwards that arm
+stays turned (it does not collide with its mid-angle neighbours) and is reset
+only when needed: it retracts, returns to mid, and grips again while the other
+three hold the cube. Opposite arms (U+D or L+R) can turn their faces at the
+same time.
+
+The cube is always held by at least three arms, except while rolling it and
+for photos, when one opposite pair holds it.
 
 The camera sits behind the cube and photographs the back (B) face. Front (F)
 and back (B) have no arm, so the cube is rolled to reach them.
 
-Every servo command passes through a safety check (_check) that refuses moves
-which would drop the cube or turn a gripper into an adjacent one.
+Every servo command passes through _check(), which refuses anything that
+breaks these rules (SafetyError).
 """
 import time
 
@@ -24,6 +41,8 @@ NO_ARM = ("F", "B")
 CAMERA_POS = "B"
 ROLLS = roll_options(("R", "U"))   # roll with the L+R pair or the U+D pair
 SLIDE_POS = ("extend", "retract")
+ANGLE = {"ccw": -1, "mid": 0, "cw": 1}
+ANGLE_NAME = {v: k for k, v in ANGLE.items()}
 
 
 class SafetyError(RuntimeError):
@@ -33,10 +52,10 @@ class SafetyError(RuntimeError):
 def blocking_arm(r, c):
     """Which arm's gripper hides camera cell (r, c) when extended, or None.
 
-    A gripper covers the centre square of its own face and pokes out past the
-    middle edge sticker of the photographed face next to it.
+    A gripper pokes out past the middle edge sticker of the photographed face
+    next to it. Corners and the centre are never hidden.
     """
-    if (r == 1) == (c == 1):          # corners and the centre are never hidden
+    if (r == 1) == (c == 1):
         return None
     n, right, up = (np.array(v) for v in FACE_AXES[CAMERA_POS])
     p = n + (c - 1) * right + (1 - r) * up
@@ -54,12 +73,54 @@ class Robot:
         self.fast = fast        # skip waits (dry run)
         self.log = log
         self.orient = Orientation()
-        self.stats = {"turns": 0, "rolls": 0}
-        # Tracked state, used by the safety check. Unknown at power-up,
-        # so load_cube() starts by opening everything.
+        self.stats = {"turns": 0, "rolls": 0, "resets": 0}
+        # Tracked state for the safety check. Unknown at power-up, so
+        # load_cube() starts by opening everything.
         self.ext = {a: False for a in ARMS}
-        self.angle = {a: "mid" for a in ARMS}
-        self.loading = False
+        self.angle = {a: 0 for a in ARMS}
+        self.loading = False    # load/unload: holding rule off
+        self.two_ok = False     # roll/photo: one opposite pair may hold alone
+
+    # ---- safety ------------------------------------------------------------
+    def _check_adjacent(self, ext, angle, moving=()):
+        for a in ("U", "D"):
+            for b in ("L", "R"):
+                if ext[a] and ext[b]:
+                    a_off = angle[a] != 0 or a in moving
+                    b_off = angle[b] != 0 or b in moving
+                    if a_off and b_off:
+                        raise SafetyError(f"{a} and {b} grippers would collide: both gripping "
+                                          "with neither at the front/back (mid) angle")
+
+    def _check(self, moves):
+        slides = {a: n for a, n in moves if n in SLIDE_POS}
+        turns = {a: ANGLE[n] for a, n in moves if n not in SLIDE_POS}
+        if slides and turns:
+            raise SafetyError("Slide and turn servos must not move at the same time")
+
+        if slides:
+            ext = {a: slides[a] == "extend" if a in slides else self.ext[a] for a in ARMS}
+            if not self.loading:
+                held = [a for a in ARMS if ext[a]]
+                pair = len(held) == 2 and OPPOSITE[held[0]] == held[1]
+                if len(held) < 3 and not (self.two_ok and pair):
+                    raise SafetyError(f"Only {held} would be holding the cube")
+            self._check_adjacent(ext, self.angle)
+
+        if turns:
+            moving = [a for a, v in turns.items() if self.ext[a] and v != self.angle[a]]
+            self._check_adjacent(self.ext, self.angle, moving)
+            new = dict(self.angle)
+            new.update(turns)
+            for a in moving:
+                o = OPPOSITE[a]
+                holding = [q for q in PERP[a] if self.ext[q]]
+                if holding:      # face turn: the other three must grip
+                    if len(holding) < 2 or not self.ext[o]:
+                        raise SafetyError(f"Turning the {a} face needs the other three arms gripping")
+                else:            # roll: opposite arm turns the other way
+                    if not (o in moving and new[o] - self.angle[o] == -(new[a] - self.angle[a])):
+                        raise SafetyError(f"Rolling the cube with {a} needs {o} turning with it")
 
     # ---- low level -------------------------------------------------------
     def _ch(self, arm, kind):
@@ -71,31 +132,6 @@ class Robot:
                 ch = self._ch(arm, kind)
                 self.maestro.set_speed(ch, self.cfg["speed"][kind])
                 self.maestro.set_accel(ch, self.cfg["accel"][kind])
-
-    def _check(self, moves):
-        slides = {a: n for a, n in moves if n in SLIDE_POS}
-        turns = {a: n for a, n in moves if n not in SLIDE_POS}
-        if slides and turns:
-            raise SafetyError("Slide and turn servos must not move at the same time")
-
-        if slides and not self.loading:
-            ext = {a: slides[a] == "extend" if a in slides else self.ext[a] for a in ARMS}
-            if not ((ext["U"] and ext["D"]) or (ext["L"] and ext["R"])):
-                raise SafetyError(f"{slides} would leave no opposite pair holding the cube")
-
-        for a, name in turns.items():
-            if not self.ext[a] or name == self.angle[a]:
-                continue                       # retracted grippers turn freely
-            opp = OPPOSITE[a]
-            blockers = [q for q in PERP[a] if self.ext[q]]
-            if opp in turns and self.ext[opp]:  # whole-cube roll
-                if blockers:
-                    raise SafetyError(f"Rolling with {a}+{opp} while {blockers} still grip the cube")
-            else:                               # single face turn
-                if not self.ext[opp]:
-                    raise SafetyError(f"Turning {a} needs {opp} extended to hold the cube")
-                if self.cfg["retract_perpendicular_on_turn"] and blockers:
-                    raise SafetyError(f"Turning {a} would hit the {blockers} gripper(s)")
 
     def _go(self, *moves):
         """moves: (arm, position name). All start together, then we wait."""
@@ -109,7 +145,7 @@ class Robot:
             if kind == "slide":
                 self.ext[arm] = name == "extend"
             else:
-                self.angle[arm] = name
+                self.angle[arm] = ANGLE[name]
         self._wait(kinds)
 
     def _wait(self, kinds):
@@ -132,6 +168,28 @@ class Robot:
             for kind in ("slide", "turn"):
                 self.maestro.set_target(self._ch(arm, kind), 0)
 
+    def _set_angle(self, arm, target):
+        """Re-grip `arm` at another angle: retract, turn, grip again
+        (the other three arms hold the cube meanwhile)."""
+        if self.angle[arm] == target:
+            return
+        if not self.ext[arm]:
+            self._go((arm, ANGLE_NAME[target]))
+            return
+        if target != 0:   # gripping off-mid: gripping neighbours must be at mid
+            for q in PERP[arm]:
+                if self.ext[q]:
+                    self._set_angle(q, 0)
+        self.retract(arm)
+        self._go((arm, ANGLE_NAME[target]))
+        self.extend(arm)
+        self.stats["resets"] += 1
+
+    def make_safe(self):
+        """Return every gripper to mid, one arm at a time."""
+        for a in ARMS:
+            self._set_angle(a, 0)
+
     # ---- loading -----------------------------------------------------------
     def load_cube(self, prompt=True):
         self.loading = True
@@ -147,72 +205,112 @@ class Robot:
             self.loading = False
         self.orient = Orientation()
 
-    def release_cube(self):
+    def release_cube(self, bottom_delay=None):
+        """Open top, left and right; the bottom arm lets go a moment later so
+        the cube rests on it and is easy to lift out."""
+        delay = self.cfg["release_bottom_delay"] if bottom_delay is None else bottom_delay
         self.loading = True
         try:
-            self.retract(*ARMS)
+            self.retract("U", "L", "R")
+            if not self.fast:
+                time.sleep(delay)
+            self.retract("D")
         finally:
             self.loading = False
 
-    # ---- moves -----------------------------------------------------------
-    def turn_face(self, pos, q):
-        """Turn the face at robot position pos (U/D/L/R) by q quarter turns.
+    # ---- face turns --------------------------------------------------------
+    def _prepare_turn(self, pos, q):
+        for a in PERP[pos]:            # neighbours to front/back first
+            self._set_angle(a, 0)
+        a = self.angle[pos]
+        if q == 2:
+            if a == 0:
+                self._set_angle(pos, -1)   # wind up for a single 180 deg sweep
+        elif not -1 <= a + q <= 1:
+            self._set_angle(pos, 0)
 
-        The opposite arm holds the cube. With retract_perpendicular_on_turn
-        (default), the two adjacent grippers pull clear first so the turning
-        layer can't hit them.
-        """
-        opp = OPPOSITE[pos]
-        perp = PERP[pos] if self.cfg["retract_perpendicular_on_turn"] else ()
-        if q == 2:   # pre-wind so the half turn is one ccw -> cw sweep
-            self.retract(pos)
-            self._go((pos, "ccw"))
-            self.extend(pos)
-        if perp:
-            self.retract(*perp)
-        self._go((pos, "ccw" if q == -1 else "cw"))
-        if perp:
-            self.extend(*perp)
-        self.retract(pos)
-        self._go((pos, "mid"))
-        self.extend(pos)
-        if self.sim:
-            self.sim.turn(self.orient.face_at(pos), q)
-        self.stats["turns"] += 1
+    def turn_faces(self, turns):
+        """Turn one face, or two opposite faces at once: [(pos, q), ...]."""
+        for pos, q in turns:
+            self._prepare_turn(pos, q)
+        targets = []
+        for pos, q in turns:
+            a = self.angle[pos]
+            targets.append((pos, ANGLE_NAME[-a if q == 2 else a + q]))
+        self._go(*targets)
+        for pos, q in turns:
+            if self.sim:
+                self.sim.turn(self.orient.face_at(pos), q)
+            self.stats["turns"] += 1
+
+    def turn_face(self, pos, q):
+        self.turn_faces([(pos, q)])
+
+    # ---- whole-cube rolls ----------------------------------------------------
+    def _roll_starts(self, pos, q):
+        """Start angles the roll pair needs (keeping current ones if possible)."""
+        p, o = self.angle[pos], self.angle[OPPOSITE[pos]]
+        if q == 2:
+            if p != 0 and o == -p:
+                return p, o
+            sp = p if p != 0 else (-o if o != 0 else -1)
+            return sp, -sp
+        return (p if -1 <= p + q <= 1 else 0), (o if -1 <= o - q <= 1 else 0)
 
     def roll(self, pos, q):
         """Roll the whole cube with arm pos and its opposite (q clockwise as seen from pos)."""
         opp, others = OPPOSITE[pos], PERP[pos]
-        if q == 2:
-            self.retract(pos, opp)
-            self._go((pos, "ccw"), (opp, "cw"))
-            self.extend(pos, opp)
+        sp, so = self._roll_starts(pos, q)
+        self._set_angle(pos, sp)
+        self._set_angle(opp, so)
+        tp, to = (-sp, -so) if q == 2 else (sp + q, so - q)
+        self.two_ok = True
+        try:
             self.retract(*others)
-            self._go((pos, "cw"), (opp, "ccw"))
-        else:
-            self.retract(*others)
-            self._go((pos, "cw" if q == 1 else "ccw"), (opp, "ccw" if q == 1 else "cw"))
-        self.extend(*others)
-        self.retract(pos, opp)
-        self._go((pos, "mid"), (opp, "mid"))
-        self.extend(pos, opp)
+            self._go((pos, ANGLE_NAME[tp]), (opp, ANGLE_NAME[to]), *[(a, "mid") for a in others])
+            self.extend(*others)
+        finally:
+            self.two_ok = False
         self.orient.roll(pos, q)
         self.stats["rolls"] += 1
 
+    def _bring_to_side(self, face, upcoming):
+        """Roll so `face` reaches an arm, preferring rolls that suit the next
+        moves and need the fewest re-grips."""
+        best = None
+        for pos, q in roll_options(("R", "U"), (1, -1)):
+            o = self.orient.copy()
+            o.roll(pos, q)
+            score = 0
+            for f in upcoming:
+                if o.position_of(f) in NO_ARM:
+                    break
+                score += 1
+            sp, so = self._roll_starts(pos, q)
+            regrips = (sp != self.angle[pos]) + (so != self.angle[OPPOSITE[pos]])
+            key = (score, -regrips)
+            if best is None or key > best[0]:
+                best = (key, pos, q)
+        self.roll(best[1], best[2])
+
+    # ---- camera ------------------------------------------------------------
     def capture(self, grab):
         """Photograph the back face, once per entry in camera.photos.
 
-        Default: first with L+R pulled back (cube held by U+D), then with U+D
-        pulled back (held by L+R). Each sticker is taken from the photos where
-        no gripper hides it; corners and centre are averaged over all photos.
+        Default: L+R pull back (U+D hold), then U+D pull back (L+R hold).
+        Pulled-back arms return to mid before gripping again. Each sticker is
+        taken from the photos where no gripper hides it.
         """
         shots = []
         for arms in self.cfg["camera"]["photos"]:
-            self.retract(*arms)
+            self.two_ok = True
             try:
+                self.retract(*arms)
+                self._go(*[(a, "mid") for a in arms])
                 shots.append((grab(), {a for a in ARMS if self.ext[a]}))
-            finally:
                 self.extend(*arms)
+            finally:
+                self.two_ok = False
         out = []
         for r in range(3):
             row = []
@@ -229,27 +327,20 @@ class Robot:
     def scan_plan(self):
         return scan_plan(self.orient, CAMERA_POS, ROLLS)
 
-    def _bring_to_side(self, face, upcoming):
-        """Roll so `face` reaches an arm, preferring rolls that also suit the next moves."""
-        best = None
-        for pos, q in roll_options(("R", "U"), (1, -1)):
-            o = self.orient.copy()
-            o.roll(pos, q)
-            score = 0
-            for f in upcoming:
-                if o.position_of(f) in NO_ARM:
-                    break
-                score += 1
-            if best is None or score > best[0]:
-                best = (score, pos, q)
-        self.roll(best[1], best[2])
-
+    # ---- solution ------------------------------------------------------------
     def run(self, tokens):
         moves = [parse_move(t) for t in tokens]
-        for i, (face, q) in enumerate(moves):
+        i = 0
+        while i < len(moves):
+            face, q = moves[i]
             if self.orient.position_of(face) in NO_ARM:
                 self._bring_to_side(face, [f for f, _ in moves[i + 1:i + 4]])
             pos = self.orient.position_of(face)
-            suffix = {1: "", -1: "'", 2: "2"}[q]
-            self.log(f"  {face}{suffix:<2} -> arm {pos}")
-            self.turn_face(pos, q)
+            batch = [(pos, q)]
+            if (self.cfg["parallel_opposite_turns"] and i + 1 < len(moves)
+                    and self.orient.position_of(moves[i + 1][0]) == OPPOSITE[pos]):
+                batch.append((OPPOSITE[pos], moves[i + 1][1]))
+            suffix = {1: "", -1: "'", 2: "2"}
+            self.log("  " + " + ".join(f"{self.orient.face_at(p)}{suffix[qq]} (arm {p})" for p, qq in batch))
+            self.turn_faces(batch)
+            i += len(batch)

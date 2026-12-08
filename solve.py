@@ -61,9 +61,11 @@ def main():
     robot.setup()
     robot.load_cube(prompt=not args.dry_run)
 
+    finished = False
     try:
         if args.moves:
             robot.run(args.moves.split())
+            robot.make_safe()
             return
 
         t0 = time.time()
@@ -98,6 +100,7 @@ def main():
         print("Cube state:\n" + net(facelets))
         if facelets == SOLVED:
             print("Already solved.")
+            finished = True
             return
 
         import kociemba
@@ -114,6 +117,7 @@ def main():
               f"{time.time() - t0:.1f} s")
         if sim:
             print("Virtual cube solved:", sim.is_solved())
+        finished = True
     except KeyboardInterrupt:
         print("\nStopped. Arms left holding the cube.")
         return
@@ -121,7 +125,10 @@ def main():
         print(f"\nSAFETY STOP: {e}\nNo further servo moves were sent.")
         return
     finally:
-        if not args.dry_run:
+        if finished:
+            print("Releasing the cube - lift it off the bottom arm.")
+            robot.release_cube()
+        elif not args.dry_run:
             try:
                 input("Press Enter to open the arms (hold the cube)...")
                 robot.release_cube()

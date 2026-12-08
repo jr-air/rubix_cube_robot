@@ -144,6 +144,7 @@ def camera_ui(cfg, snapshot, hold_cube):
                 n = int(c)
                 robot.extend(*[a for a in ARMS if not robot.ext[a]])
                 if 1 <= n <= len(cfg["camera"]["photos"]):
+                    robot.two_ok = True
                     robot.retract(*cfg["camera"]["photos"][n - 1])
             elif c == "q":
                 break
@@ -151,7 +152,8 @@ def camera_ui(cfg, snapshot, hold_cube):
     finally:
         cam.close()
         if robot:
-            input("Press Enter to open the arms (hold the cube)...")
+            robot.extend(*[a for a in ARMS if not robot.ext[a]])
+            input("Press Enter to open the arms...")
             robot.release_cube()
 
 

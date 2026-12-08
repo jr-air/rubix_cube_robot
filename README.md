@@ -57,7 +57,8 @@ python3 calibrate.py servos
 For each arm:
 - **Slide:** find the position where the gripper firmly holds the cube face, and save it with `e`.
   Then find the position where the gripper is fully clear of the cube, even while turning, and save it with `r`.
-- **Turn:** save the square, middle position with `m`. Then save the position exactly 90° clockwise with `c`,
+- **Turn:** save the middle position with `m`. This is the safe angle, with the jaws running
+  front-to-back. Then save the position exactly 90° clockwise with `c`,
   and exactly 90° counter-clockwise with `a`. Judge clockwise from the arm's side looking at the cube:
   from above for the top arm, from below for the bottom arm.
   With a 180° servo, these two positions are near the ends of its travel.
@@ -99,19 +100,27 @@ If the program reports an invalid cube, check these photos first.
 - `speed` / `accel`: Maestro limits per servo type. Raise them to go faster.
 - `settle`: the pause after each move. If `speed` is 0, the Maestro can't report when a servo
   has arrived, so increase this to about 0.4–0.6 s.
-- `retract_perpendicular_on_turn` (default `true`): before a face turns, the two adjacent
-  grippers pull clear so the turning layer can't hit them; the opposite arm holds the cube.
-  Set `false` only if you've confirmed there's clearance. It cuts about 20% of servo moves.
+- `parallel_opposite_turns` (default `true`): turn opposite faces (U and D, or L and R)
+  at the same time when the solution has them back to back.
+- `release_bottom_delay` (default 1.5 s): when solved, the top, left and right arms open,
+  then the bottom arm opens this much later so you can lift the cube off it.
 - `camera.photos`: which arms pull back for each photo. Default `[["L","R"],["U","D"]]`.
 
-## Safety checks
+## How the arms move safely
 
-Every servo command is checked before it's sent. The program stops with
-`SAFETY STOP` instead of moving if a command would:
-- leave no opposite pair (U+D or L+R) gripping the cube,
-- turn a gripper while an adjacent gripper is still extended,
-- roll the cube while the other pair still grips it,
-- move slide and turn servos at the same time.
+- **Safe position:** all four arms gripping with every gripper at **mid** (jaws front-to-back).
+- **Collision rule:** a top or bottom arm and a left or right arm (adjacent arms) must never both
+  be gripping while both are turned off mid. A gripping arm only turns while its gripping
+  neighbours are at mid.
+- **Face turn:** the arm turns its face while the other three grip. It then stays turned
+  until a neighbour needs to turn. At that point it retracts, returns to mid and grips again,
+  while the other three hold the cube. Opposite arms can turn their faces together.
+- **Three arms hold the cube** at all times, except during whole-cube rolls and photos,
+  when one opposite pair holds it.
+- **When solved:** top, left and right open together, then the bottom arm opens after a short delay.
+
+Every servo command is checked against these rules before it's sent. If one would
+break a rule, the program stops with `SAFETY STOP` and sends nothing more.
 
 The **retract** position must clear the cube while it rolls. A rolling cube's
 corners sweep out about 1.4 times farther than its faces.

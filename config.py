@@ -29,10 +29,12 @@ DEFAULT = {
     # the Maestro can't tell when the servo arrives, so raise these to ~0.4-0.6.
     "settle": {"slide": 0.12, "turn": 0.15},
     "move_timeout": 3.0,
-    # Pull the two adjacent grippers clear before turning a face, so the
-    # turning layer can't hit them. Set false only if you have checked there is
-    # clearance: solves get faster.
-    "retract_perpendicular_on_turn": True,
+    # Turn opposite faces (e.g. U and D) at the same time when the solution
+    # has them back to back.
+    "parallel_opposite_turns": True,
+    # When solved: top, left and right open, then the bottom arm opens this
+    # many seconds later so the cube can be lifted off it.
+    "release_bottom_delay": 1.5,
     "camera": {
         "index": 0, "width": 640, "height": 480,
         "rotation": 0,        # 0/90/180/270: rotate image so the robot's top is up
