@@ -1,0 +1,94 @@
+# 4-arm Rubik's cube robot (Raspberry Pi + Pololu Maestro Mini 12)
+
+Four arms (L, R, F, B), each with an HS-311 that slides the gripper in or out
+and a 180° DS3218 that turns it. The webcam looks at the **front (F)** face;
+the front arm pulls back for each photo. The robot rolls the cube to scan all
+six faces, solves it with Kociemba's two-phase algorithm (about 20 moves), then
+performs the moves. When a move is on the top or bottom face, it rolls the cube first.
+
+| File | Purpose |
+|---|---|
+| `solve.py` | Main program: load, scan, solve, execute |
+| `calibrate.py` | Servo positions (keyboard) and camera grid |
+| `robot.py` | Moves → servo sequences, cube orientation tracking |
+| `geometry.py` | Facelet layout, rotations, scan planning |
+| `vision.py` | Camera, sticker sampling, colour matching |
+| `maestro.py` | Maestro serial driver |
+| `sim.py` | Virtual cube for `--dry-run` |
+| `config.json` | Created when you first save calibration |
+
+## 1. One-time Maestro setup (Maestro Control Center, on any PC)
+
+- **Serial Settings → Serial mode: USB Dual Port.**
+- **Channel Settings:** the factory pulse limits are 992–2000 µs, and the
+  Maestro clamps anything outside them. Set min to 500 and max to 2500 for
+  channels 0–7, then **Apply Settings**.
+- Default wiring (change in `config.json` if yours differs):
+  L slide 0, L turn 1, R slide 2, R turn 3, F slide 4, F turn 5, B slide 6, B turn 7.
+
+**Power:** run the servos from a separate 6 V supply rated 10 A or more, connected
+to the Maestro's servo power terminal. A DS3218 can draw over 2 A at stall, so
+the Pi and USB can't power them. Connect the grounds together.
+
+## 2. Raspberry Pi setup
+
+```bash
+sudo apt update
+sudo apt install -y python3-opencv python3-numpy python3-scipy python3-serial python3-dev build-essential
+python3 -m venv --system-site-packages ~/cubeenv
+source ~/cubeenv/bin/activate
+pip install kociemba
+sudo usermod -aG dialout,video $USER     # then log out and back in
+```
+
+Run `source ~/cubeenv/bin/activate` in each new terminal before using the scripts.
+
+## 3. Calibrate the servos (do this with the cube OUT)
+
+```bash
+python3 calibrate.py servos
+```
+
+For each arm:
+- **Slide:** find the position where the gripper firmly holds the cube face, and save it with `e`.
+  Then find the position where the gripper is fully clear of the cube, even while turning, and save it with `r`.
+- **Turn:** save the square, middle position with `m`. Then save the position exactly 90° clockwise with `c`,
+  and exactly 90° counter-clockwise with `a`. Judge clockwise while standing behind the arm, looking at the cube.
+  With a 180° servo, these two positions are near the ends of its travel.
+- Use `g` to step through the saved positions and check them. Press `w` to write the config.
+
+## 4. Calibrate the camera
+
+With a desktop or VNC session:
+
+```bash
+python3 calibrate.py camera --hold-cube
+```
+
+The robot grips the cube and pulls back the front arm. Use `r` to rotate the image until
+the robot's top is at the top of the picture. Then move and resize the 3×3 grid until
+each box sits in the middle of a sticker. Press `S` to save.
+Over SSH, use `--snapshot` instead. Open `calib_snapshot.jpg` and edit
+`camera.grid` in `config.json` by hand.
+
+Colours need no calibration. Each sticker is matched to the face centre colour it is
+closest to, with exactly nine stickers per colour. Steady, even lighting still helps a lot.
+
+## 5. Test, then solve
+
+```bash
+python3 solve.py --dry-run            # no hardware, virtual scrambled cube
+python3 solve.py --moves "R R'"       # watch one arm turn and come back
+python3 solve.py --moves "U U'"       # includes a whole-cube roll
+python3 solve.py                      # the real thing
+```
+
+The photos of each scan are saved in `scans/` with the sample boxes drawn on them.
+If the program reports an invalid cube, check these photos first.
+
+## Tuning
+
+- `speed` / `accel`: Maestro limits per servo type. Raise them to go faster.
+- `settle`: the pause after each move. If `speed` is 0, the Maestro can't report when a servo
+  has arrived, so increase this to about 0.4–0.6 s.
+- `retract_perpendicular_on_turn`: set it to `true` if the side grippers block a face from turning.

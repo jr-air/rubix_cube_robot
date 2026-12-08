@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Calibration tools.
+
+  python3 calibrate.py servos                  # set every servo position by keyboard
+  python3 calibrate.py camera                  # line up the sticker grid (needs a desktop/VNC)
+  python3 calibrate.py camera --snapshot       # over SSH: save calib_snapshot.jpg instead
+  python3 calibrate.py camera --hold-cube      # robot grips the cube and opens the front arm first
+"""
+import argparse
+import curses
+import sys
+
+import config
+from config import ARMS
+from maestro import Maestro
+
+HELP = [
+    "Up/Down: pick servo   Left/Right: -/+10us   , .: -/+1us   [ ]: -/+50us   space: send",
+    "Slide servo:  e = save EXTEND (gripping cube)   r = save RETRACT (clear of cube)",
+    "Turn servo:   a = save CCW   m = save MID   c = save CW",
+    "   CW = the face this gripper holds turns clockwise, seen from behind the arm",
+    "   looking at the cube. CCW/CW must be exactly 90 deg either side of MID.",
+    "g: go to next saved position   x: limp (stop pulses)   w: write config   q: quit",
+]
+
+
+def servo_ui(stdscr, cfg, maestro):
+    curses.curs_set(0)
+    stdscr.keypad(True)
+    items = [(arm, kind) for arm in ARMS for kind in ("slide", "turn")]
+    names = {"slide": ["extend", "retract"], "turn": ["ccw", "mid", "cw"]}
+    save_keys = {"slide": {"e": "extend", "r": "retract"},
+                 "turn": {"a": "ccw", "m": "mid", "c": "cw"}}
+    steps = {curses.KEY_LEFT: -10, curses.KEY_RIGHT: 10, ord(","): -1, ord("."): 1,
+             ord("["): -50, ord("]"): 50}
+    cur = {}
+    for arm, kind in items:
+        p = cfg["arms"][arm]["positions"]
+        cur[(arm, kind)] = p["retract"] if kind == "slide" else p["mid"]
+    cycle = {k: 0 for k in items}
+    sel, dirty, msg = 0, False, "Start with the cube OUT of the robot."
+
+    while True:
+        stdscr.erase()
+        for i, line in enumerate(HELP):
+            stdscr.addstr(i, 0, line[:curses.COLS - 1])
+        top = len(HELP) + 1
+        for i, (arm, kind) in enumerate(items):
+            ch = cfg["arms"][arm][f"{kind}_channel"]
+            pos = cfg["arms"][arm]["positions"]
+            saved = "  ".join(f"{n}={pos[n]}" for n in names[kind])
+            line = f"{'>' if i == sel else ' '} {arm} {kind:<5} ch{ch:<2} now {cur[(arm, kind)]:>5}   {saved}"
+            stdscr.addstr(top + i, 0, line[:curses.COLS - 1], curses.A_REVERSE if i == sel else 0)
+        stdscr.addstr(top + len(items) + 1, 0, (msg + ("   [unsaved]" if dirty else ""))[:curses.COLS - 1])
+        stdscr.refresh()
+
+        key = stdscr.getch()
+        arm, kind = items[sel]
+        chan = cfg["arms"][arm][f"{kind}_channel"]
+        msg = ""
+        if key == curses.KEY_UP:
+            sel = (sel - 1) % len(items)
+        elif key == curses.KEY_DOWN:
+            sel = (sel + 1) % len(items)
+        elif key in steps:
+            cur[(arm, kind)] = max(500, min(2500, cur[(arm, kind)] + steps[key]))
+            maestro.set_target(chan, cur[(arm, kind)])
+        elif key == ord(" "):
+            maestro.set_target(chan, cur[(arm, kind)])
+        elif key in (ord(k) for k in save_keys[kind]):
+            name = save_keys[kind][chr(key)]
+            cfg["arms"][arm]["positions"][name] = cur[(arm, kind)]
+            dirty, msg = True, f"Saved {arm} {name} = {cur[(arm, kind)]}"
+        elif key == ord("g"):
+            name = names[kind][cycle[(arm, kind)] % len(names[kind])]
+            cycle[(arm, kind)] += 1
+            cur[(arm, kind)] = cfg["arms"][arm]["positions"][name]
+            maestro.set_target(chan, cur[(arm, kind)])
+            msg = f"Moved to {name}"
+        elif key == ord("x"):
+            maestro.set_target(chan, 0)
+            msg = f"{arm} {kind} limp"
+        elif key == ord("w"):
+            cfg["calibrated"] = True
+            config.save(cfg)
+            dirty, msg = False, f"Written to {config.CONFIG_PATH}"
+        elif key == ord("q"):
+            if dirty:
+                msg = "Unsaved changes: press w to write, or Q to quit without saving."
+            else:
+                return
+        elif key == ord("Q"):
+            return
+
+
+def camera_ui(cfg, snapshot, hold_cube):
+    import cv2
+    from vision import Camera
+
+    robot = None
+    if hold_cube:
+        from robot import Robot
+        robot = Robot(cfg, Maestro(cfg["serial_port"]))
+        robot.setup()
+        robot.load_cube()
+        robot.retract("F")
+
+    cam = Camera(cfg["camera"])
+    g = cfg["camera"]["grid"]
+    try:
+        if snapshot:
+            frame = cam.read()
+            cv2.imwrite("calib_snapshot.jpg", cam.draw(frame, cam.sample(frame)))
+            print("Saved calib_snapshot.jpg. Adjust camera.grid in config.json and repeat.")
+            return
+        print("w/a/s/d move grid (W/A/S/D x5)   +/- spacing   [ ] sample size\n"
+              "r rotate image 90   m mirror   p print colours   S save   q quit")
+        while True:
+            frame = cam.read(flush=0)
+            cv2.imshow("calibrate", cam.draw(frame, cam.sample(frame)))
+            k = cv2.waitKey(30) & 0xFF
+            if k == 255:
+                continue
+            c = chr(k)
+            step = 10 if c.isupper() else 2
+            if c.lower() == "a": g["cx"] -= step
+            elif c.lower() == "d": g["cx"] += step
+            elif c.lower() == "w": g["cy"] -= step
+            elif c == "s": g["cy"] += step
+            elif c in "+=": g["spacing"] += 2
+            elif c in "-_": g["spacing"] = max(10, g["spacing"] - 2)
+            elif c == "]": g["sample"] += 2
+            elif c == "[": g["sample"] = max(2, g["sample"] - 2)
+            elif c == "r": cfg["camera"]["rotation"] = (cfg["camera"]["rotation"] + 90) % 360
+            elif c == "m": cfg["camera"]["mirror"] = not cfg["camera"]["mirror"]
+            elif c == "p":
+                for row in cam.sample(frame):
+                    print("  ".join(f"({int(b)},{int(gg)},{int(r)})" for b, gg, r in row))
+            elif c == "S":
+                config.save(cfg)
+                print("Saved.")
+            elif c == "q":
+                break
+        cv2.destroyAllWindows()
+    finally:
+        cam.close()
+        if robot:
+            input("Press Enter to open the arms (hold the cube)...")
+            robot.release_cube()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("what", choices=["servos", "camera"])
+    ap.add_argument("--snapshot", action="store_true")
+    ap.add_argument("--hold-cube", action="store_true")
+    args = ap.parse_args()
+    cfg = config.load()
+
+    if args.what == "servos":
+        maestro = Maestro(cfg["serial_port"])
+        try:
+            curses.wrapper(servo_ui, cfg, maestro)
+        finally:
+            maestro.close()
+    else:
+        if args.hold_cube and not cfg["calibrated"]:
+            sys.exit("Calibrate the servos first.")
+        camera_ui(cfg, args.snapshot, args.hold_cube)
+
+
+if __name__ == "__main__":
+    main()

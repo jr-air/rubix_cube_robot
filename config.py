@@ -1,0 +1,62 @@
+"""Load and save config.json (servo positions, timing, camera settings)."""
+import copy
+import json
+import os
+
+CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
+ARMS = ("L", "R", "F", "B")
+
+
+def _arm(slide_ch, turn_ch):
+    return {
+        "slide_channel": slide_ch,   # HS-311: pushes the gripper in / pulls it out
+        "turn_channel": turn_ch,     # DS3218: turns the gripper
+        # Pulse widths in microseconds. Placeholders: run `python3 calibrate.py servos`.
+        "positions": {"extend": 1700, "retract": 1300,
+                      "ccw": 600, "mid": 1500, "cw": 2400},
+    }
+
+
+DEFAULT = {
+    "calibrated": False,
+    "serial_port": "/dev/ttyACM0",
+    "arms": {"L": _arm(0, 1), "R": _arm(2, 3), "F": _arm(4, 5), "B": _arm(6, 7)},
+    # Maestro speed units: 0.25 us per 10 ms (0 = no limit). Accel 0 = no limit.
+    "speed": {"slide": 40, "turn": 50},
+    "accel": {"slide": 0, "turn": 0},
+    # Extra pause (s) after the Maestro reports a move is done. If speed is 0,
+    # the Maestro can't tell when the servo arrives, so raise these to ~0.4-0.6.
+    "settle": {"slide": 0.12, "turn": 0.15},
+    "move_timeout": 3.0,
+    # Set true if your grippers grab the whole face and block side-layer turns.
+    "retract_perpendicular_on_turn": False,
+    "camera": {
+        "index": 0, "width": 640, "height": 480,
+        "rotation": 0,        # 0/90/180/270: rotate image so the robot's top is up
+        "mirror": False,
+        "grid": {"cx": 320, "cy": 240, "spacing": 90, "sample": 14},
+        "warmup_frames": 5,
+    },
+}
+
+
+def _merge(base, over):
+    out = copy.deepcopy(base)
+    for k, v in over.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def load(path=CONFIG_PATH):
+    if os.path.exists(path):
+        with open(path) as f:
+            return _merge(DEFAULT, json.load(f))
+    return copy.deepcopy(DEFAULT)
+
+
+def save(cfg, path=CONFIG_PATH):
+    with open(path, "w") as f:
+        json.dump(cfg, f, indent=2)
