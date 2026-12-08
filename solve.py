@@ -14,13 +14,13 @@ import time
 import config
 from geometry import SOLVED, net
 from maestro import FakeMaestro, Maestro
-from robot import CAMERA_POS, Robot
+from robot import CAMERA_POS, Robot, SafetyError, blocking_arm
 
 
 def scan(robot, grab):
     samples = [None] * 54
     plan = robot.scan_plan()
-    print(f"Scanning: 6 photos, {len(plan)} rolls")
+    print(f"Scanning: 6 faces x {len(robot.cfg['camera']['photos'])} photos, {len(plan)} rolls")
 
     def capture():
         grid = robot.capture(grab)
@@ -71,7 +71,10 @@ def main():
             facelets = args.state.strip().upper()
         else:
             if sim:
-                grab = lambda: sim.view(robot.orient, CAMERA_POS)
+                def grab():   # grey out cells hidden by extended grippers
+                    hidden = [(r, c) for r in range(3) for c in range(3)
+                              if blocking_arm(r, c) and robot.ext[blocking_arm(r, c)]]
+                    return sim.view(robot.orient, CAMERA_POS, hidden)
                 cam = None
             else:
                 import cv2
@@ -84,7 +87,7 @@ def main():
                     frame = cam.read()
                     grid = cam.sample(frame)
                     shot[0] += 1
-                    cv2.imwrite(os.path.join(args.save_dir, f"face{shot[0]}.jpg"), cam.draw(frame, grid))
+                    cv2.imwrite(os.path.join(args.save_dir, f"photo{shot[0]:02d}.jpg"), cam.draw(frame, grid))
                     return grid
             samples = scan(robot, grab)
             if cam:
@@ -113,6 +116,9 @@ def main():
             print("Virtual cube solved:", sim.is_solved())
     except KeyboardInterrupt:
         print("\nStopped. Arms left holding the cube.")
+        return
+    except SafetyError as e:
+        print(f"\nSAFETY STOP: {e}\nNo further servo moves were sent.")
         return
     finally:
         if not args.dry_run:

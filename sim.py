@@ -33,7 +33,9 @@ class CubeSim:
     def is_solved(self):
         return all(len(set(self.stickers[i * 9:(i + 1) * 9])) == 1 for i in range(6))
 
-    def view(self, orient, camera_pos="B"):
+    def view(self, orient, camera_pos="B", hidden=()):
+        """Fake photo. Cells in `hidden` (row, col) show a grey gripper."""
         idx = orient.view(camera_pos)
-        return [[np.array(FAKE_BGR[self.stickers[i]]) + np.array([self.rng.uniform(-15, 15) for _ in range(3)])
-                 for i in row] for row in idx]
+        return [[np.array((90, 90, 90) if (r, c) in hidden else FAKE_BGR[self.stickers[i]])
+                 + np.array([self.rng.uniform(-15, 15) for _ in range(3)])
+                 for c, i in enumerate(row)] for r, row in enumerate(idx)]

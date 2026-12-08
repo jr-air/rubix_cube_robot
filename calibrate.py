@@ -4,7 +4,7 @@
   python3 calibrate.py servos                  # set every servo position by keyboard
   python3 calibrate.py camera                  # line up the sticker grid (needs a desktop/VNC)
   python3 calibrate.py camera --snapshot       # over SSH: save calib_snapshot.jpg instead
-  python3 calibrate.py camera --hold-cube      # robot grips the cube first
+  python3 calibrate.py camera --hold-cube      # robot grips the cube; keys 1/2 open arms as for each photo
 """
 import argparse
 import curses
@@ -103,8 +103,6 @@ def camera_ui(cfg, snapshot, hold_cube):
         robot = Robot(cfg, Maestro(cfg["serial_port"]))
         robot.setup()
         robot.load_cube()
-        if cfg["camera"]["retract_arms"]:
-            robot.retract(*cfg["camera"]["retract_arms"])
 
     cam = Camera(cfg["camera"])
     g = cfg["camera"]["grid"]
@@ -116,6 +114,8 @@ def camera_ui(cfg, snapshot, hold_cube):
             return
         print("w/a/s/d move grid (W/A/S/D x5)   +/- spacing   [ ] sample size\n"
               "r rotate image 90   m mirror   p print colours   S save   q quit")
+        if robot:
+            print("1/2: pull back the arms for photo 1 or 2   0: all arms gripping")
         while True:
             frame = cam.read(flush=0)
             cv2.imshow("calibrate", cam.draw(frame, cam.sample(frame)))
@@ -140,6 +140,11 @@ def camera_ui(cfg, snapshot, hold_cube):
             elif c == "S":
                 config.save(cfg)
                 print("Saved.")
+            elif robot and c.isdigit():
+                n = int(c)
+                robot.extend(*[a for a in ARMS if not robot.ext[a]])
+                if 1 <= n <= len(cfg["camera"]["photos"]):
+                    robot.retract(*cfg["camera"]["photos"][n - 1])
             elif c == "q":
                 break
         cv2.destroyAllWindows()

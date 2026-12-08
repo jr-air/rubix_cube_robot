@@ -29,17 +29,19 @@ DEFAULT = {
     # the Maestro can't tell when the servo arrives, so raise these to ~0.4-0.6.
     "settle": {"slide": 0.12, "turn": 0.15},
     "move_timeout": 3.0,
-    # Set true if your grippers grab the whole face and block side-layer turns.
-    "retract_perpendicular_on_turn": False,
+    # Pull the two adjacent grippers clear before turning a face, so the
+    # turning layer can't hit them. Set false only if you have checked there is
+    # clearance: solves get faster.
+    "retract_perpendicular_on_turn": True,
     "camera": {
         "index": 0, "width": 640, "height": 480,
         "rotation": 0,        # 0/90/180/270: rotate image so the robot's top is up
         "mirror": False,
         "grid": {"cx": 320, "cy": 240, "spacing": 90, "sample": 14},
         "warmup_frames": 5,
-        # Camera is behind the cube, facing the back face. List arms here
-        # (e.g. ["U"]) if a gripper blocks the view and must pull back for photos.
-        "retract_arms": [],
+        # Camera is behind the cube, facing the back face. One photo per entry:
+        # the arms listed pull back for that photo, then grip again.
+        "photos": [["L", "R"], ["U", "D"]],
     },
 }
 

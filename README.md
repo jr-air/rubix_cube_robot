@@ -2,7 +2,11 @@
 
 Four arms grip the cube on the **top (U), bottom (D), left (L) and right (R)**.
 Each has an HS-311 that slides the gripper in or out and a 180° DS3218 that
-turns it. The webcam sits **behind** the cube and photographs the back face.
+turns it. Each gripper covers the centre square of its face. The webcam sits
+**behind** the cube and photographs the back face twice: once with the left and
+right arms pulled back (U+D hold the cube), then with the top and bottom arms
+pulled back (L+R hold it). Each edge sticker is read from the photo where no
+gripper hides it.
 The robot rolls the cube to scan all six faces, solves it with Kociemba's
 two-phase algorithm (about 20 moves), then performs the moves. When a move is
 on the front or back face, which have no arm, it rolls the cube first.
@@ -67,7 +71,8 @@ With a desktop or VNC session:
 python3 calibrate.py camera --hold-cube
 ```
 
-The robot grips the cube. Use `r` to rotate the image (and `m` to mirror it if needed) until
+The robot grips the cube. Press `1` or `2` to pull back the arms as they will be
+for each photo, and `0` to grip with all four. Use `r` to rotate the image (and `m` to mirror it if needed) until
 the robot's top arm is at the top of the picture and its left arm is on the picture's right,
 as you see it standing behind the robot. Then move and resize the 3×3 grid until
 each box sits in the middle of a sticker. Press `S` to save.
@@ -94,6 +99,19 @@ If the program reports an invalid cube, check these photos first.
 - `speed` / `accel`: Maestro limits per servo type. Raise them to go faster.
 - `settle`: the pause after each move. If `speed` is 0, the Maestro can't report when a servo
   has arrived, so increase this to about 0.4–0.6 s.
-- `retract_perpendicular_on_turn`: set it to `true` if the side grippers block a face from turning.
-- `camera.retract_arms`: list the arms (e.g. `["U"]`) that block the camera's view and should
-  pull back for each photo. Empty by default.
+- `retract_perpendicular_on_turn` (default `true`): before a face turns, the two adjacent
+  grippers pull clear so the turning layer can't hit them; the opposite arm holds the cube.
+  Set `false` only if you've confirmed there's clearance. It cuts about 20% of servo moves.
+- `camera.photos`: which arms pull back for each photo. Default `[["L","R"],["U","D"]]`.
+
+## Safety checks
+
+Every servo command is checked before it's sent. The program stops with
+`SAFETY STOP` instead of moving if a command would:
+- leave no opposite pair (U+D or L+R) gripping the cube,
+- turn a gripper while an adjacent gripper is still extended,
+- roll the cube while the other pair still grips it,
+- move slide and turn servos at the same time.
+
+The **retract** position must clear the cube while it rolls. A rolling cube's
+corners sweep out about 1.4 times farther than its faces.
