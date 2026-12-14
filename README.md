@@ -31,9 +31,25 @@ on the front or back face, which have no arm, it rolls the cube first.
 - Default wiring (change in `config.json` if yours differs):
   U slide 0, U turn 1, D slide 2, D turn 3, L slide 4, L turn 5, R slide 6, R turn 7.
 
-**Power:** run the servos from a separate 6 V supply rated 10 A or more, connected
-to the Maestro's servo power terminal. A DS3218 can draw over 2 A at stall, so
-the Pi and USB can't power them. Connect the grounds together.
+**Power:** the Maestro has two power inputs.
+
+- **VIN** powers the Maestro's own electronics and accepts 5–16 V.
+- **Servo power (VSRV)** is passed straight to the servos, with no regulator.
+  Whatever voltage you connect here, every servo gets.
+
+The HS-311 is rated 4.8–6.0 V, and the DS3218 up to about 6.8 V. All 8 servos
+share one power rail, so **the servo supply must not exceed 6 V**, even though
+VIN accepts up to 16 V. More than 6 V can damage the HS-311s.
+
+Use a 6 V supply rated 10 A or more. A DS3218 can draw over 2 A at stall, so the
+Pi and USB can't power the servos. Wire it in one of two ways:
+
+- **One supply (simplest):** connect the 6 V supply to the servo power pins and put the
+  blue shorting block on the **VSRV=VIN** pins. That powers the Maestro from the same 6 V.
+- **Two supplies:** feed the servo power pins with 6 V and VIN with anything from 5 to 16 V.
+  **Remove the VSRV=VIN jumper**, or the higher VIN voltage reaches the servos.
+
+Either way, connect the grounds of the supply, the Maestro and the Pi together.
 
 ## 2. Raspberry Pi setup
 
