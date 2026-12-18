@@ -68,3 +68,23 @@ def load(path=CONFIG_PATH):
 def save(cfg, path=CONFIG_PATH):
     with open(path, "w") as f:
         json.dump(cfg, f, indent=2)
+
+
+MIN_GAP = 50   # us: two positions of one servo closer than this are almost certainly a mistake
+NAMES = {"slide": ["extend", "retract"], "turn": ["ccw", "mid", "cw"]}
+
+
+def check_positions(cfg):
+    """Return a list of problems with the saved positions (empty if all look sane)."""
+    problems = []
+    for arm in ARMS:
+        p = cfg["arms"][arm]["positions"]
+        for kind, names in NAMES.items():
+            for i, a in enumerate(names):
+                for b in names[i + 1:]:
+                    if abs(p[a] - p[b]) < MIN_GAP:
+                        problems.append(f"{arm} {kind}: {a}={p[a]} and {b}={p[b]} are only "
+                                        f"{abs(p[a] - p[b])} us apart")
+        if not min(p["ccw"], p["cw"]) < p["mid"] < max(p["ccw"], p["cw"]):
+            problems.append(f"{arm} turn: mid={p['mid']} must lie between ccw={p['ccw']} and cw={p['cw']}")
+    return problems

@@ -55,6 +55,10 @@ def main():
     else:
         if not cfg["calibrated"]:
             sys.exit("Servos not calibrated yet. Run: python3 calibrate.py servos")
+        problems = config.check_positions(cfg)
+        if problems:
+            sys.exit("Servo positions in config.json look wrong:\n  " + "\n  ".join(problems)
+                     + "\nRe-run: python3 calibrate.py servos")
         maestro = Maestro(cfg["serial_port"])
 
     robot = Robot(cfg, maestro, sim=sim, fast=args.dry_run)

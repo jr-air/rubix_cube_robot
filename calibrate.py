@@ -13,6 +13,7 @@ import sys
 import config
 from config import ARMS
 from maestro import Maestro
+from config import MIN_GAP, NAMES, check_positions
 
 HELP = [
     "Up/Down: pick servo   Left/Right: -/+10us   , .: -/+1us   [ ]: -/+50us   space: send",
@@ -21,6 +22,7 @@ HELP = [
     "   CW = the face this gripper holds turns clockwise, seen from behind the arm",
     "   looking at the cube. CCW/CW must be exactly 90 deg either side of MID.",
     "g: go to next saved position   x: limp (stop pulses)   w: write config   q: quit",
+    "Move the servo to each position FIRST (watch 'now' change), then press its save key.",
 ]
 
 
@@ -28,7 +30,7 @@ def servo_ui(stdscr, cfg, maestro):
     curses.curs_set(0)
     stdscr.keypad(True)
     items = [(arm, kind) for arm in ARMS for kind in ("slide", "turn")]
-    names = {"slide": ["extend", "retract"], "turn": ["ccw", "mid", "cw"]}
+    names = NAMES
     save_keys = {"slide": {"e": "extend", "r": "retract"},
                  "turn": {"a": "ccw", "m": "mid", "c": "cw"}}
     steps = {curses.KEY_LEFT: -10, curses.KEY_RIGHT: 10, ord(","): -1, ord("."): 1,
@@ -37,6 +39,9 @@ def servo_ui(stdscr, cfg, maestro):
     for arm, kind in items:
         p = cfg["arms"][arm]["positions"]
         cur[(arm, kind)] = p["retract"] if kind == "slide" else p["mid"]
+    start = dict(cur)          # value shown when the tool opened, for the "moved" figure
+    sent = set()               # servos that have been sent a position this session
+    saved_now = {k: {} for k in items}   # positions saved this session
     cycle = {k: 0 for k in items}
     sel, dirty, msg = 0, False, "Start with the cube OUT of the robot."
 
@@ -49,7 +54,9 @@ def servo_ui(stdscr, cfg, maestro):
             ch = cfg["arms"][arm][f"{kind}_channel"]
             pos = cfg["arms"][arm]["positions"]
             saved = "  ".join(f"{n}={pos[n]}" for n in names[kind])
-            line = f"{'>' if i == sel else ' '} {arm} {kind:<5} ch{ch:<2} now {cur[(arm, kind)]:>5}   {saved}"
+            k = (arm, kind)
+            moved = f"({cur[k] - start[k]:+d})" if k in sent else "(not sent)"
+            line = f"{'>' if i == sel else ' '} {arm} {kind:<5} ch{ch:<2} now {cur[k]:>5} {moved:<11} {saved}"
             stdscr.addstr(top + i, 0, line[:curses.COLS - 1], curses.A_REVERSE if i == sel else 0)
         stdscr.addstr(top + len(items) + 1, 0, (msg + ("   [unsaved]" if dirty else ""))[:curses.COLS - 1])
         stdscr.refresh()
@@ -65,25 +72,46 @@ def servo_ui(stdscr, cfg, maestro):
         elif key in steps:
             cur[(arm, kind)] = max(500, min(2500, cur[(arm, kind)] + steps[key]))
             maestro.set_target(chan, cur[(arm, kind)])
+            sent.add((arm, kind))
         elif key == ord(" "):
             maestro.set_target(chan, cur[(arm, kind)])
+            sent.add((arm, kind))
         elif key in (ord(k) for k in save_keys[kind]):
             name = save_keys[kind][chr(key)]
-            cfg["arms"][arm]["positions"][name] = cur[(arm, kind)]
-            dirty, msg = True, f"Saved {arm} {name} = {cur[(arm, kind)]}"
+            value = cur[(arm, kind)]
+            clash = [(n, v) for n, v in saved_now[(arm, kind)].items()
+                     if n != name and abs(v - value) < MIN_GAP]
+            if (arm, kind) not in sent:
+                msg = (f"NOT SAVED: {arm} {kind} hasn't been moved yet. Move it to the "
+                       f"{name} position with the arrow keys first.")
+            elif clash:
+                n, v = clash[0]
+                msg = (f"NOT SAVED: {name}={value} is only {abs(v - value)} us from {n}={v}. "
+                       f"Move the servo further (use [ ] for 50 us steps).")
+            else:
+                cfg["arms"][arm]["positions"][name] = value
+                saved_now[(arm, kind)][name] = value
+                dirty, msg = True, f"Saved {arm} {name} = {value}"
         elif key == ord("g"):
             name = names[kind][cycle[(arm, kind)] % len(names[kind])]
             cycle[(arm, kind)] += 1
             cur[(arm, kind)] = cfg["arms"][arm]["positions"][name]
             maestro.set_target(chan, cur[(arm, kind)])
-            msg = f"Moved to {name}"
+            sent.add((arm, kind))
+            msg = f"Moved to {name} = {cur[(arm, kind)]} us"
         elif key == ord("x"):
             maestro.set_target(chan, 0)
             msg = f"{arm} {kind} limp"
         elif key == ord("w"):
-            cfg["calibrated"] = True
+            problems = check_positions(cfg)
+            cfg["calibrated"] = not problems
             config.save(cfg)
-            dirty, msg = False, f"Written to {config.CONFIG_PATH}"
+            dirty = False
+            if problems:
+                msg = (f"Written, but NOT marked calibrated ({len(problems)} problem(s)). "
+                       f"First: {problems[0]}")
+            else:
+                msg = f"Written to {config.CONFIG_PATH} - all positions look good."
         elif key == ord("q"):
             if dirty:
                 msg = "Unsaved changes: press w to write, or Q to quit without saving."
