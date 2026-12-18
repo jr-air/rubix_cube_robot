@@ -1,4 +1,4 @@
-# 4-arm Rubik's cube robot (Raspberry Pi + Pololu Maestro Mini 12)
+# 4-arm Rubik's cube robot (Raspberry Pi + Pololu Mini Maestro 18)
 
 Four arms grip the cube on the **top (U), bottom (D), left (L) and right (R)**.
 Each has an HS-311 that slides the gripper in or out and a 180° DS3218 that
@@ -30,6 +30,9 @@ on the front or back face, which have no arm, it rolls the cube first.
   channels 0–7, then **Apply Settings**.
 - Default wiring (change in `config.json` if yours differs):
   U slide 0, U turn 1, D slide 2, D turn 3, L slide 4, L turn 5, R slide 6, R turn 7.
+  Channels 8–17 are unused. The code also works on a Mini Maestro 12.
+
+![Wiring diagram](docs/wiring.svg)
 
 **Power:** the Maestro has two power inputs.
 

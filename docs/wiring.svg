@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 720" width="1180" height="720" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<style>.t{font-size:14px;fill:#1f2328}.s{font-size:12px;fill:#57606a}.h{font-size:17px;font-weight:bold;fill:#1f2328}.b{font-size:13px;font-weight:bold;fill:#1f2328}.w{fill:none;stroke-width:3;stroke-linecap:round}</style>
+<text x="30" y="38" class="h" font-size="20">Rubik's cube robot wiring: Raspberry Pi, Pololu Mini Maestro 18, 8 servos</text>
+<rect x="30" y="90" width="170" height="120" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="2"/>
+<text x="115" y="125" text-anchor="middle" class="h">Raspberry Pi</text>
+<text x="115" y="148" text-anchor="middle" class="s">runs solve.py</text>
+<text x="115" y="166" text-anchor="middle" class="s">USB webcam plugged in here</text>
+<text x="115" y="196" text-anchor="middle" class="s">USB-A port</text>
+<rect x="300" y="70" width="260" height="560" rx="8" fill="#e3f2fd" stroke="#1565c0" stroke-width="2"/>
+<text x="320" y="100" class="h">Pololu Mini Maestro 18</text>
+<text x="320" y="120" class="s">Serial mode: USB Dual Port</text>
+<text x="320" y="136" class="s">Channel limits 0-7: 500-2500 µs</text>
+<rect x="290" y="140" width="20" height="26" fill="#90a4ae"/>
+<text x="318" y="158" class="s">mini-USB</text>
+<path d="M200,153 L290,153" stroke="#455a64" stroke-width="4" fill="none"/>
+<text x="245" y="145" text-anchor="middle" class="s">USB cable</text>
+<text x="480" y="162" class="b">Servo header</text>
+<text x="480" y="178" class="s">− + S per channel</text>
+<text x="478" y="195" text-anchor="end" class="b">ch 0</text>
+<rect x="490" y="184" width="12" height="12" fill="#212121" stroke="#333" stroke-width="0.5"/>
+<rect x="506" y="184" width="12" height="12" fill="#d32f2f" stroke="#333" stroke-width="0.5"/>
+<rect x="522" y="184" width="12" height="12" fill="#f9a825" stroke="#333" stroke-width="0.5"/>
+<text x="478" y="241" text-anchor="end" class="b">ch 1</text>
+<rect x="490" y="230" width="12" height="12" fill="#212121" stroke="#333" stroke-width="0.5"/>
+<rect x="506" y="230" width="12" height="12" fill="#d32f2f" stroke="#333" stroke-width="0.5"/>
+<rect x="522" y="230" width="12" height="12" fill="#f9a825" stroke="#333" stroke-width="0.5"/>
+<text x="478" y="287" text-anchor="end" class="b">ch 2</text>
+<rect x="490" y="276" width="12" height="12" fill="#212121" stroke="#333" stroke-width="0.5"/>
+<rect x="506" y="276" width="12" height="12" fill="#d32f2f" stroke="#333" stroke-width="0.5"/>
+<rect x="522" y="276" width="12" height="12" fill="#f9a825" stroke="#333" stroke-width="0.5"/>
+<text x="478" y="333" text-anchor="end" class="b">ch 3</text>
+<rect x="490" y="322" width="12" height="12" fill="#212121" stroke="#333" stroke-width="0.5"/>
+<rect x="506" y="322" width="12" height="12" fill="#d32f2f" stroke="#333" stroke-width="0.5"/>
+<rect x="522" y="322" width="12" height="12" fill="#f9a825" stroke="#333" stroke-width="0.5"/>
+<text x="478" y="379" text-anchor="end" class="b">ch 4</text>
+<rect x="490" y="368" width="12" height="12" fill="#212121" stroke="#333" stroke-width="0.5"/>
+<rect x="506" y="368" width="12" height="12" fill="#d32f2f" stroke="#333" stroke-width="0.5"/>
+<rect x="522" y="368" width="12" height="12" fill="#f9a825" stroke="#333" stroke-width="0.5"/>
+<text x="478" y="425" text-anchor="end" class="b">ch 5</text>
+<rect x="490" y="414" width="12" height="12" fill="#212121" stroke="#333" stroke-width="0.5"/>
+<rect x="506" y="414" width="12" height="12" fill="#d32f2f" stroke="#333" stroke-width="0.5"/>
+<rect x="522" y="414" width="12" height="12" fill="#f9a825" stroke="#333" stroke-width="0.5"/>
+<text x="478" y="471" text-anchor="end" class="b">ch 6</text>
+<rect x="490" y="460" width="12" height="12" fill="#212121" stroke="#333" stroke-width="0.5"/>
+<rect x="506" y="460" width="12" height="12" fill="#d32f2f" stroke="#333" stroke-width="0.5"/>
+<rect x="522" y="460" width="12" height="12" fill="#f9a825" stroke="#333" stroke-width="0.5"/>
+<text x="478" y="517" text-anchor="end" class="b">ch 7</text>
+<rect x="490" y="506" width="12" height="12" fill="#212121" stroke="#333" stroke-width="0.5"/>
+<rect x="506" y="506" width="12" height="12" fill="#d32f2f" stroke="#333" stroke-width="0.5"/>
+<rect x="522" y="506" width="12" height="12" fill="#f9a825" stroke="#333" stroke-width="0.5"/>
+<text x="478" y="563" text-anchor="end" class="s">ch 8-17</text>
+<text x="490" y="563" class="s">unused</text>
+<path class="w" stroke="#212121" d="M538,185 C610,185 670,185 760,185"/>
+<path class="w" stroke="#d32f2f" d="M538,190 C610,190 670,190 760,190"/>
+<path class="w" stroke="#f9a825" d="M538,195 C610,195 670,195 760,195"/>
+<rect x="760" y="173" width="250" height="34" rx="6" fill="#fafafa" stroke="#6a1b9a" stroke-width="2"/>
+<text x="772" y="195" class="t"><tspan font-weight="bold" fill="#6a1b9a">U</tspan>  slide · HS-311</text>
+<text x="998" y="195" text-anchor="end" class="s">4.8-6.0 V</text>
+<path class="w" stroke="#212121" d="M538,231 C610,231 670,231 760,231"/>
+<path class="w" stroke="#d32f2f" d="M538,236 C610,236 670,236 760,236"/>
+<path class="w" stroke="#f9a825" d="M538,241 C610,241 670,241 760,241"/>
+<rect x="760" y="219" width="250" height="34" rx="6" fill="#fafafa" stroke="#6a1b9a" stroke-width="2"/>
+<text x="772" y="241" class="t"><tspan font-weight="bold" fill="#6a1b9a">U</tspan>  turn · DS3218</text>
+<text x="998" y="241" text-anchor="end" class="s">4.8-6.8 V</text>
+<path class="w" stroke="#212121" d="M538,277 C610,277 670,277 760,277"/>
+<path class="w" stroke="#d32f2f" d="M538,282 C610,282 670,282 760,282"/>
+<path class="w" stroke="#f9a825" d="M538,287 C610,287 670,287 760,287"/>
+<rect x="760" y="265" width="250" height="34" rx="6" fill="#fafafa" stroke="#00838f" stroke-width="2"/>
+<text x="772" y="287" class="t"><tspan font-weight="bold" fill="#00838f">D</tspan>  slide · HS-311</text>
+<text x="998" y="287" text-anchor="end" class="s">4.8-6.0 V</text>
+<path class="w" stroke="#212121" d="M538,323 C610,323 670,323 760,323"/>
+<path class="w" stroke="#d32f2f" d="M538,328 C610,328 670,328 760,328"/>
+<path class="w" stroke="#f9a825" d="M538,333 C610,333 670,333 760,333"/>
+<rect x="760" y="311" width="250" height="34" rx="6" fill="#fafafa" stroke="#00838f" stroke-width="2"/>
+<text x="772" y="333" class="t"><tspan font-weight="bold" fill="#00838f">D</tspan>  turn · DS3218</text>
+<text x="998" y="333" text-anchor="end" class="s">4.8-6.8 V</text>
+<path class="w" stroke="#212121" d="M538,369 C610,369 670,369 760,369"/>
+<path class="w" stroke="#d32f2f" d="M538,374 C610,374 670,374 760,374"/>
+<path class="w" stroke="#f9a825" d="M538,379 C610,379 670,379 760,379"/>
+<rect x="760" y="357" width="250" height="34" rx="6" fill="#fafafa" stroke="#ef6c00" stroke-width="2"/>
+<text x="772" y="379" class="t"><tspan font-weight="bold" fill="#ef6c00">L</tspan>  slide · HS-311</text>
+<text x="998" y="379" text-anchor="end" class="s">4.8-6.0 V</text>
+<path class="w" stroke="#212121" d="M538,415 C610,415 670,415 760,415"/>
+<path class="w" stroke="#d32f2f" d="M538,420 C610,420 670,420 760,420"/>
+<path class="w" stroke="#f9a825" d="M538,425 C610,425 670,425 760,425"/>
+<rect x="760" y="403" width="250" height="34" rx="6" fill="#fafafa" stroke="#ef6c00" stroke-width="2"/>
+<text x="772" y="425" class="t"><tspan font-weight="bold" fill="#ef6c00">L</tspan>  turn · DS3218</text>
+<text x="998" y="425" text-anchor="end" class="s">4.8-6.8 V</text>
+<path class="w" stroke="#212121" d="M538,461 C610,461 670,461 760,461"/>
+<path class="w" stroke="#d32f2f" d="M538,466 C610,466 670,466 760,466"/>
+<path class="w" stroke="#f9a825" d="M538,471 C610,471 670,471 760,471"/>
+<rect x="760" y="449" width="250" height="34" rx="6" fill="#fafafa" stroke="#c62828" stroke-width="2"/>
+<text x="772" y="471" class="t"><tspan font-weight="bold" fill="#c62828">R</tspan>  slide · HS-311</text>
+<text x="998" y="471" text-anchor="end" class="s">4.8-6.0 V</text>
+<path class="w" stroke="#212121" d="M538,507 C610,507 670,507 760,507"/>
+<path class="w" stroke="#d32f2f" d="M538,512 C610,512 670,512 760,512"/>
+<path class="w" stroke="#f9a825" d="M538,517 C610,517 670,517 760,517"/>
+<rect x="760" y="495" width="250" height="34" rx="6" fill="#fafafa" stroke="#c62828" stroke-width="2"/>
+<text x="772" y="517" class="t"><tspan font-weight="bold" fill="#c62828">R</tspan>  turn · DS3218</text>
+<text x="998" y="517" text-anchor="end" class="s">4.8-6.8 V</text>
+<text x="1022" y="205" class="b" fill="#6a1b9a">Top arm (U)</text>
+<text x="1022" y="297" class="b" fill="#00838f">Bottom arm (D)</text>
+<text x="1022" y="389" class="b" fill="#ef6c00">Left arm (L)</text>
+<text x="1022" y="481" class="b" fill="#c62828">Right arm (R)</text>
+<rect x="320" y="570" width="120" height="40" rx="4" fill="#fff3e0" stroke="#e65100"/>
+<text x="380" y="586" text-anchor="middle" class="b">Servo power</text>
+<text x="380" y="602" text-anchor="middle" class="s">VSRV + / −</text>
+<rect x="460" y="570" width="85" height="40" rx="4" fill="#fff3e0" stroke="#e65100"/>
+<text x="502" y="586" text-anchor="middle" class="b">VSRV=VIN</text>
+<text x="502" y="602" text-anchor="middle" class="s">jumper ON</text>
+<rect x="30" y="520" width="200" height="110" rx="8" fill="#fff8e1" stroke="#f57f17" stroke-width="2"/>
+<text x="130" y="552" text-anchor="middle" class="h">6 V power supply</text>
+<text x="130" y="574" text-anchor="middle" class="s">10 A or more</text>
+<text x="130" y="594" text-anchor="middle" class="s">never above 6.0 V</text>
+<text x="130" y="612" text-anchor="middle" class="s">(HS-311 limit)</text>
+<path class="w" stroke="#d32f2f" d="M230,565 L320,582"/>
+<path class="w" stroke="#212121" d="M230,590 L320,595"/>
+<text x="262" y="548" class="s" fill="#d32f2f">+6 V</text>
+<text x="262" y="612" class="s">GND</text>
+<text x="30" y="655" class="b">Wire colours</text>
+<text x="30" y="675" class="s">HS-311: black −, red +, yellow signal.  DS3218: brown −, red +, orange signal.  Match each plug to the −/+/S marks printed on the Maestro.</text>
+<text x="30" y="693" class="s">Grounds of the power supply, Maestro and Pi are joined through the Maestro and USB. Channel numbers match config.json; change them there if you wire differently.</text>
+</svg>
