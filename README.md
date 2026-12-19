@@ -95,7 +95,9 @@ The robot grips the cube. Press `1` or `2` to pull back the arms as they will be
 for each photo, and `0` to grip with all four. Use `r` to rotate the image (and `m` to mirror it if needed) until
 the robot's top arm is at the top of the picture and its left arm is on the picture's right,
 as you see it standing behind the robot. Then move and resize the 3×3 grid until
-each box sits in the middle of a sticker. Press `S` to save.
+each box sits in the middle of a sticker. Press `v` (or Enter) to save.
+Keys: `w`/`a`/`s`/`d` move 2 px, `i`/`j`/`k`/`l` move 10 px, `-`/`=` and `,`/`.` resize the grid
+(2 / 20 px), `[`/`]` and `;`/`'` resize the sample boxes (2 / 10 px).
 Over SSH, use `--snapshot` instead. Open `calib_snapshot.jpg` and edit
 `camera.grid` in `config.json` by hand.
 
