@@ -99,6 +99,9 @@ each box sits in the middle of a sticker. Press `S` to save.
 Over SSH, use `--snapshot` instead. Open `calib_snapshot.jpg` and edit
 `camera.grid` in `config.json` by hand.
 
+If the cube looks small in the picture, move the camera closer if you can. Otherwise use
+`z`/`x` for digital zoom, then line the grid up again.
+
 Colours need no calibration. Each sticker is matched to the face centre colour it is
 closest to, with exactly nine stickers per colour. Steady, even lighting still helps a lot.
 

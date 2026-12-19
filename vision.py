@@ -31,6 +31,12 @@ class Camera:
             frame = cv2.flip(frame, 1)
         if self.cfg["rotation"] in _ROT:
             frame = cv2.rotate(frame, _ROT[self.cfg["rotation"]])
+        zoom = float(self.cfg.get("zoom", 1.0))
+        if zoom > 1.0:   # digital zoom: crop the centre and scale it back up
+            h, w = frame.shape[:2]
+            ch, cw = int(h / zoom), int(w / zoom)
+            y0, x0 = (h - ch) // 2, (w - cw) // 2
+            frame = cv2.resize(frame[y0:y0 + ch, x0:x0 + cw], (w, h), interpolation=cv2.INTER_LINEAR)
         return frame
 
     def points(self):

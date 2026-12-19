@@ -141,7 +141,7 @@ def camera_ui(cfg, snapshot, hold_cube):
             print("Saved calib_snapshot.jpg. Adjust camera.grid in config.json and repeat.")
             return
         print("w/a/s/d move grid (W/A/S/D x5)   +/- spacing   [ ] sample size\n"
-              "r rotate image 90   m mirror   p print colours   S save   q quit")
+              "r rotate image 90   m mirror   z/x zoom in/out   p print colours   S save   q quit")
         if robot:
             print("1/2: pull back the arms for photo 1 or 2   0: all arms gripping")
         while True:
@@ -162,6 +162,10 @@ def camera_ui(cfg, snapshot, hold_cube):
             elif c == "[": g["sample"] = max(2, g["sample"] - 2)
             elif c == "r": cfg["camera"]["rotation"] = (cfg["camera"]["rotation"] + 90) % 360
             elif c == "m": cfg["camera"]["mirror"] = not cfg["camera"]["mirror"]
+            elif c in "zx":
+                z = cfg["camera"].get("zoom", 1.0) + (0.1 if c == "z" else -0.1)
+                cfg["camera"]["zoom"] = round(min(4.0, max(1.0, z)), 1)
+                print(f"zoom {cfg['camera']['zoom']:.1f}x")
             elif c == "p":
                 for row in cam.sample(frame):
                     print("  ".join(f"({int(b)},{int(gg)},{int(r)})" for b, gg, r in row))

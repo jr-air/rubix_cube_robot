@@ -39,6 +39,7 @@ DEFAULT = {
         "index": 0, "width": 640, "height": 480,
         "rotation": 0,        # 0/90/180/270: rotate image so the robot's top is up
         "mirror": False,
+        "zoom": 1.0,          # digital zoom (1.0 = off); crops the centre of the image
         "grid": {"cx": 320, "cy": 240, "spacing": 90, "sample": 14},
         "warmup_frames": 5,
         # Camera is behind the cube, facing the back face. One photo per entry:
