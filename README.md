@@ -114,7 +114,13 @@ python3 solve.py --dry-run            # no hardware, virtual scrambled cube
 python3 solve.py --moves "R R'"       # watch one arm turn and come back
 python3 solve.py --moves "F F'"       # includes a whole-cube roll
 python3 solve.py                      # the real thing
+python3 solve.py --step               # debug: pause before every servo command
 ```
+
+`--step` works with any of the above. Before each servo command it shows what the robot is
+doing (for example `move 7/21 (R') > turn R' with arm R > re-grip U at mid`), every arm's
+state (`grip`/`open` and angle), and which servos will move next. Press any key to do the
+step, `c` to run on without stopping, or `q` to stop with the arms holding the cube.
 
 The photos of each scan are saved in `scans/` with the sample boxes drawn on them.
 If the program reports an invalid cube, check these photos first.

@@ -43,6 +43,8 @@ def main():
     ap.add_argument("--moves", help="execute these moves and stop")
     ap.add_argument("--state", help="54-char facelet string (URFDLB order) instead of scanning")
     ap.add_argument("--save-dir", default="scans", help="where to save annotated photos")
+    ap.add_argument("--step", action="store_true",
+                    help="debug: pause before every servo command (any key = go, c = run on, q = quit)")
     args = ap.parse_args()
 
     cfg = config.load()
@@ -61,9 +63,13 @@ def main():
                      + "\nRe-run: python3 calibrate.py servos")
         maestro = Maestro(cfg["serial_port"])
 
-    robot = Robot(cfg, maestro, sim=sim, fast=args.dry_run)
+    robot = Robot(cfg, maestro, sim=sim, fast=args.dry_run, step=args.step)
     robot.setup()
-    robot.load_cube(prompt=not args.dry_run)
+    try:
+        robot.load_cube(prompt=not args.dry_run)
+    except KeyboardInterrupt:
+        print("\nStopped while loading the cube.")
+        return
 
     finished = False
     try:

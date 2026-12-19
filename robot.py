@@ -29,6 +29,8 @@ and back (B) have no arm, so the cube is rolled to reach them.
 Every servo command passes through _check(), which refuses anything that
 breaks these rules (SafetyError).
 """
+import functools
+import sys
 import time
 
 import numpy as np
@@ -49,6 +51,41 @@ class SafetyError(RuntimeError):
     pass
 
 
+SUFFIX = {1: "", -1: "'", 2: "2"}
+
+
+def labelled(make_label):
+    """Decorator: name what a method is doing, for --step mode."""
+    def deco(fn):
+        @functools.wraps(fn)
+        def wrapper(self, *a, **k):
+            self._ctx.append(make_label(self, *a, **k))
+            try:
+                return fn(self, *a, **k)
+            finally:
+                self._ctx.pop()
+        return wrapper
+    return deco
+
+
+def getkey(prompt):
+    """Read one key without needing Enter (falls back to a line when not a terminal)."""
+    print(prompt, end="", flush=True)
+    if not sys.stdin.isatty():
+        return sys.stdin.readline().strip().lower()[:1]
+    import termios
+    import tty
+    fd = sys.stdin.fileno()
+    old = termios.tcgetattr(fd)
+    try:
+        tty.setcbreak(fd)
+        ch = sys.stdin.read(1)
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old)
+    print()
+    return ch.lower()
+
+
 def blocking_arm(r, c):
     """Which arm's gripper hides camera cell (r, c) when extended, or None.
 
@@ -66,7 +103,7 @@ def blocking_arm(r, c):
 
 
 class Robot:
-    def __init__(self, cfg, maestro, sim=None, fast=False, log=print):
+    def __init__(self, cfg, maestro, sim=None, fast=False, log=print, step=False):
         self.cfg = cfg
         self.maestro = maestro
         self.sim = sim          # CubeSim for dry runs
@@ -80,6 +117,9 @@ class Robot:
         self.angle = {a: 0 for a in ARMS}
         self.loading = False    # load/unload: holding rule off
         self.two_ok = False     # roll/photo: one opposite pair may hold alone
+        self.step = step        # --step: pause before every servo command
+        self.step_no = 0
+        self._ctx = []          # what the robot is doing, innermost last
 
     # ---- safety ------------------------------------------------------------
     def _check_adjacent(self, ext, angle, moving=()):
@@ -138,6 +178,8 @@ class Robot:
         if not moves:          # e.g. extend() when every arm is already extended
             return
         self._check(moves)
+        if self.step:
+            self._pause(moves)
         kinds = set()
         for arm, name in moves:
             kind = "slide" if name in SLIDE_POS else "turn"
@@ -149,6 +191,22 @@ class Robot:
             else:
                 self.angle[arm] = ANGLE[name]
         self._wait(kinds)
+
+    def state_str(self):
+        return "  ".join(f"{a}:{'grip' if self.ext[a] else 'open'}/{ANGLE_NAME[self.angle[a]]}" for a in ARMS)
+
+    def _pause(self, moves):
+        self.step_no += 1
+        nxt = ", ".join(f"{arm} {'slide' if n in SLIDE_POS else 'turn'} -> {n} "
+                        f"({self.cfg['arms'][arm]['positions'][n]} us)" for arm, n in moves)
+        print(f"\n[step {self.step_no}] " + (" > ".join(self._ctx) or "-"))
+        print(f"   now:  {self.state_str()}")
+        print(f"   next: {nxt}")
+        key = getkey("   any key = do it,  c = continue without stopping,  q = quit: ")
+        if key == "q":
+            raise KeyboardInterrupt
+        if key == "c":
+            self.step = False
 
     def _wait(self, kinds):
         if self.fast:
@@ -170,6 +228,7 @@ class Robot:
             for kind in ("slide", "turn"):
                 self.maestro.set_target(self._ch(arm, kind), 0)
 
+    @labelled(lambda self, arm, target: f"re-grip {arm} at {ANGLE_NAME[target]}")
     def _set_angle(self, arm, target):
         """Re-grip `arm` at another angle: retract, turn, grip again
         (the other three arms hold the cube meanwhile)."""
@@ -193,6 +252,7 @@ class Robot:
             self._set_angle(a, 0)
 
     # ---- loading -----------------------------------------------------------
+    @labelled(lambda self, prompt=True: "load cube")
     def load_cube(self, prompt=True):
         self.loading = True
         try:
@@ -207,6 +267,7 @@ class Robot:
             self.loading = False
         self.orient = Orientation()
 
+    @labelled(lambda self, bottom_delay=None: "release cube")
     def release_cube(self, bottom_delay=None):
         """Open top, left and right; the bottom arm lets go a moment later so
         the cube rests on it and is easy to lift out."""
@@ -231,6 +292,8 @@ class Robot:
         elif not -1 <= a + q <= 1:
             self._set_angle(pos, 0)
 
+    @labelled(lambda self, turns: "turn " + " + ".join(
+        f"{self.orient.face_at(p)}{SUFFIX[q]} with arm {p}" for p, q in turns))
     def turn_faces(self, turns):
         """Turn one face, or two opposite faces at once: [(pos, q), ...]."""
         for pos, q in turns:
@@ -259,6 +322,8 @@ class Robot:
             return sp, -sp
         return (p if -1 <= p + q <= 1 else 0), (o if -1 <= o - q <= 1 else 0)
 
+    @labelled(lambda self, pos, q: f"roll whole cube with {pos}+{OPPOSITE[pos]} "
+              f"({ {1: 'quarter, cw from ' + pos, -1: 'quarter, ccw from ' + pos, 2: 'half'}[q] })")
     def roll(self, pos, q):
         """Roll the whole cube with arm pos and its opposite (q clockwise as seen from pos)."""
         opp, others = OPPOSITE[pos], PERP[pos]
@@ -304,8 +369,9 @@ class Robot:
         taken from the photos where no gripper hides it.
         """
         shots = []
-        for arms in self.cfg["camera"]["photos"]:
+        for i, arms in enumerate(self.cfg["camera"]["photos"]):
             self.two_ok = True
+            self._ctx.append(f"photo {i + 1} of back face ({'+'.join(arms)} open)")
             try:
                 self.retract(*arms)
                 self._go(*[(a, "mid") for a in arms])
@@ -313,6 +379,7 @@ class Robot:
                 self.extend(*arms)
             finally:
                 self.two_ok = False
+                self._ctx.pop()
         out = []
         for r in range(3):
             row = []
@@ -336,13 +403,22 @@ class Robot:
         while i < len(moves):
             face, q = moves[i]
             if self.orient.position_of(face) in NO_ARM:
-                self._bring_to_side(face, [f for f, _ in moves[i + 1:i + 4]])
+                self._ctx.append(f"move {i + 1}/{len(moves)}: bring face {face} to an arm")
+                try:
+                    self._bring_to_side(face, [f for f, _ in moves[i + 1:i + 4]])
+                finally:
+                    self._ctx.pop()
             pos = self.orient.position_of(face)
             batch = [(pos, q)]
             if (self.cfg["parallel_opposite_turns"] and i + 1 < len(moves)
                     and self.orient.position_of(moves[i + 1][0]) == OPPOSITE[pos]):
                 batch.append((OPPOSITE[pos], moves[i + 1][1]))
-            suffix = {1: "", -1: "'", 2: "2"}
-            self.log("  " + " + ".join(f"{self.orient.face_at(p)}{suffix[qq]} (arm {p})" for p, qq in batch))
-            self.turn_faces(batch)
+            names = " + ".join(f"{self.orient.face_at(p)}{SUFFIX[qq]}" for p, qq in batch)
+            self.log(f"  move {i + 1}/{len(moves)}: " + " + ".join(
+                f"{self.orient.face_at(p)}{SUFFIX[qq]} (arm {p})" for p, qq in batch))
+            self._ctx.append(f"move {i + 1}/{len(moves)} ({names})")
+            try:
+                self.turn_faces(batch)
+            finally:
+                self._ctx.pop()
             i += len(batch)
