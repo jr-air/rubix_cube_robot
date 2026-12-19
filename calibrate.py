@@ -140,13 +140,17 @@ def camera_ui(cfg, snapshot, hold_cube):
             cv2.imwrite("calib_snapshot.jpg", cam.draw(frame, cam.sample(frame)))
             print("Saved calib_snapshot.jpg. Adjust camera.grid in config.json and repeat.")
             return
-        print("w/a/s/d move grid (W/A/S/D x5)   +/- spacing   [ ] sample size\n"
+        print("w/a/s/d move grid (W/A/S/D x5)   +/- grid size   . , grid size x10   [ ] { } box size\n"
               "r rotate image 90   m mirror   z/x zoom in/out   p print colours   S save   q quit")
         if robot:
             print("1/2: pull back the arms for photo 1 or 2   0: all arms gripping")
         while True:
             frame = cam.read(flush=0)
-            cv2.imshow("calibrate", cam.draw(frame, cam.sample(frame)))
+            img = cam.draw(frame, cam.sample(frame))
+            info = (f"grid {g['spacing']}px  box {g['sample']}px  centre ({g['cx']},{g['cy']})  "
+                    f"zoom {cfg['camera'].get('zoom', 1.0):.1f}x")
+            cv2.putText(img, info, (10, img.shape[0] - 12), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 0, 255), 1)
+            cv2.imshow("calibrate", img)
             k = cv2.waitKey(30) & 0xFF
             if k == 255:
                 continue
@@ -158,8 +162,12 @@ def camera_ui(cfg, snapshot, hold_cube):
             elif c == "s": g["cy"] += step
             elif c in "+=": g["spacing"] += 2
             elif c in "-_": g["spacing"] = max(10, g["spacing"] - 2)
+            elif c in ".>": g["spacing"] += 20
+            elif c in ",<": g["spacing"] = max(10, g["spacing"] - 20)
             elif c == "]": g["sample"] += 2
             elif c == "[": g["sample"] = max(2, g["sample"] - 2)
+            elif c == "}": g["sample"] += 10
+            elif c == "{": g["sample"] = max(2, g["sample"] - 10)
             elif c == "r": cfg["camera"]["rotation"] = (cfg["camera"]["rotation"] + 90) % 360
             elif c == "m": cfg["camera"]["mirror"] = not cfg["camera"]["mirror"]
             elif c in "zx":
