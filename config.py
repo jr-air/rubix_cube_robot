@@ -29,6 +29,9 @@ DEFAULT = {
     # the Maestro can't tell when the servo arrives, so raise these to ~0.4-0.6.
     "settle": {"slide": 0.12, "turn": 0.15},
     "move_timeout": 3.0,
+    # Range the calibration tool lets you move a servo to (us). Must be inside
+    # the Maestro's channel min/max, or the Maestro clips the pulse.
+    "pulse_limits": {"min": 500, "max": 2500},
     # Turn opposite faces (e.g. U and D) at the same time when the solution
     # has them back to back.
     "parallel_opposite_turns": True,

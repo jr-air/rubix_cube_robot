@@ -70,7 +70,11 @@ def servo_ui(stdscr, cfg, maestro):
         elif key == curses.KEY_DOWN:
             sel = (sel + 1) % len(items)
         elif key in steps:
-            cur[(arm, kind)] = max(500, min(2500, cur[(arm, kind)] + steps[key]))
+            lim = cfg["pulse_limits"]
+            cur[(arm, kind)] = max(lim["min"], min(lim["max"], cur[(arm, kind)] + steps[key]))
+            if cur[(arm, kind)] in (lim["min"], lim["max"]):
+                msg = (f"At pulse_limits {lim['min']}-{lim['max']} us (config.json). "
+                       "Widen it and the Maestro's channel limits to go further.")
             maestro.set_target(chan, cur[(arm, kind)])
             sent.add((arm, kind))
         elif key == ord(" "):
