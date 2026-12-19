@@ -135,6 +135,8 @@ class Robot:
 
     def _go(self, *moves):
         """moves: (arm, position name). All start together, then we wait."""
+        if not moves:          # e.g. extend() when every arm is already extended
+            return
         self._check(moves)
         kinds = set()
         for arm, name in moves:
